@@ -41,11 +41,17 @@ the offending code exists, not just whether the symptom is gone.
 **The vk backend now runs with zero Khronos validation errors or warnings**
 (task 19, 2026-07-30: per-swapchain-image render semaphores + a real draw-engine
 teardown). Keep it that way — a validation run is the cheapest regression check
-this port has (`MC2_AUTOQUIT_SECS` matters — without it this is a fullscreen run
-that never exits):
-`VK_LAYER_PATH=$VULKAN_SDK/share/vulkan/explicit_layer.d
+this port has: **`make validate`** (add `MISSION=mc2_02` to pick the mission).
+Raw form, if you're not using the Makefile — note `MC2_AUTOQUIT_SECS` matters,
+without it this is a fullscreen run that never exits:
+`VK_LAYER_PATH=$(brew --prefix)/share/vulkan/explicit_layer.d
 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation MC2_AUTOQUIT_SECS=25
 ./mc2-vk -mission mc2_02`
+Use `$VULKAN_SDK/share/vulkan/explicit_layer.d` instead **only if** you have the
+LunarG SDK installed; on a Homebrew-only machine `VULKAN_SDK` is unset, that path
+expands to `/share/vulkan/...`, and the layer is silently never loaded — a
+**clean run with no layer looks exactly like a clean run with one**. Prove it
+loaded with `VK_LOADER_DEBUG=layer` before trusting a zero-warning result.
 One caveat it does *not* cover: destroying present-wait semaphores is
 unspecified in core Vulkan and the layer only checks it under
 `swapchain_maintenance1` — see `docs/bugs/2026-07-30-present-semaphore-destroy-unspecified.md`.
@@ -190,7 +196,27 @@ change the result. Archived repro saves live in `docs/bugs/saves/`; load them
 
 ## Build
 
-`cmake -B build && cmake --build build -j8` → `build/mc2`. Prereqs and
-platform notes in BUILDING.md. When adding/porting code, watch for the Darwin
-traps catalogued in docs/ENGINEERING_LOG.md — especially `unsigned long` vs
-`uint64_t` overload identity and `<malloc.h>`.
+A top-level `Makefile` wraps the usual sequences — `make help` lists them,
+`make doctor` reports toolchain/dependency/game-dir state and is the fastest
+first move when something is broken on a new machine.
+
+| | |
+|---|---|
+| `make deps` | Homebrew prerequisites (`deps-gl` / `deps-vk` / `deps-dev`) |
+| `make build` / `make vk` / `make all` | → `build/mc2`, `build-vk/mc2` |
+| `make install` / `install-vk` | deploy into `$(GAMEDIR)`, default `~/Games/mc2-port` |
+| `make run` / `run-vk` / `smoke` | launch from the game dir (`MISSION=mc2_03` to pick) |
+| `make validate` | the vk validation-layer run |
+
+Underneath it is still just `cmake -B build && cmake --build build -j8` →
+`build/mc2`; the Makefile adds nothing CMake can't do, it just stops the deploy
+and run steps from living only in prose. Prereqs, the game-data layout and
+troubleshooting are in BUILDING.md.
+
+**GL stays the default backend** until task 4's parity sweep is clean across all
+missions and task 11 shows vk ≥ GL on frame time; that's the criterion for
+flipping it, recorded so the switch is a decision rather than a drift.
+
+When adding/porting code, watch for the Darwin traps catalogued in
+docs/ENGINEERING_LOG.md — especially `unsigned long` vs `uint64_t` overload
+identity and `<malloc.h>`.

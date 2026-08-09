@@ -7,7 +7,10 @@ build*/
 .clangd/
 *.exe
 *.cmake
-Makefile
+# NOTE: no bare `Makefile` entry. Upstream had one to ignore CMake's generated
+# Makefiles, but `build*/` above already covers those (this project builds
+# out-of-source only), and the bare entry silently blocked the tracked top-level
+# Makefile — the build/deploy wrapper the docs tell you to use.
 CMakeFiles/
 .vscode/
 *.a

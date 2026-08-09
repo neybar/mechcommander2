@@ -62,11 +62,16 @@ warnings** (task 19). That is a baseline, not a bonus. If the diff touches
 `GameOS/gameos/rendervk/`, verify it still holds:
 
 ```
-cd ~/Games/mc2-port && VK_LAYER_PATH=$VULKAN_SDK/share/vulkan/explicit_layer.d \
+cd ~/Games/mc2-port && VK_LAYER_PATH=$(brew --prefix)/share/vulkan/explicit_layer.d \
   VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
   MC2_AUTOQUIT_SECS=25 MC2_LOAD_SAVE=1 MC2_LOAD_SAVE_SECS=4 \
   ./mc2-vk -mission mc2_02 2>&1 | grep -E 'VUID|Validation'
 ```
+
+(Use `$VULKAN_SDK/share/vulkan/explicit_layer.d` only if the LunarG SDK is
+installed. With Homebrew's `vulkan-validationlayers`, `VULKAN_SDK` is unset and
+that form silently loads no layer at all — and a clean run with no layer is
+indistinguishable from a clean run with one. `VK_LOADER_DEBUG=layer` proves it.)
 
 Requires a current `mc2-vk` deployed there; if it is stale or missing, say the
 check was not run rather than reporting a clean result you did not observe.
