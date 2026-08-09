@@ -247,6 +247,29 @@ that discipline is what makes model switches cheap.
     worth cleaning up in the same pass, and it may be related to the open
     audio-teardown crash in task 3. — **OPUS** (sync/lifetime reasoning).
 
+20. **Script building a game directory from user-supplied assets** (`make
+    gamedir SRCDATA=…`). Everything from "you have a retail install or the
+    shared-source data set" to "you have a directory `mc2` can run in" is still
+    manual, and until 2026-08-08 it lived only as a one-line recipe buried in an
+    ENGINEERING_LOG entry — the 2026-07-17 finding that `data/missions/` and
+    `data/campaign/` have to be **unpacked on disk** (the mission browser's
+    `scandir` can't see into an `.fst`) is exactly the kind of thing that costs
+    a fresh machine an hour. Now documented in BUILDING.md "Game data"; this
+    task is automating it.
+
+    Requirements settled with jalance when the Makefile landed:
+    - **`SRCDATA` is required, with no default.** Do not assume
+      `~/Games/MechCommander2` or any other path exists — fail with a message
+      telling the user to pass one. A default that happens to be right on the
+      maintainer's laptop is how docs rot.
+    - **Accept an archive as well as a directory** — a zipped copy of the data
+      set is a real case; unpack to a temp dir and proceed identically.
+    - Steps: copy the 8 `.fst`, the `*.cfg`, `testtxm.tga`, `data/`, `assets/`;
+      run `makefst -d -f mission.fst -p …` to unpack missions and campaign onto
+      disk; then hand off to the existing `make install`.
+    - Verify against a **throwaway** game dir, never the user's live one.
+    — **SONNET** (mechanical scripting; the hard part is already documented).
+
 ### M2 perf pass
 
 11. **vk perf pass**: Instruments/MTL_HUD profile first, then the known

@@ -6,6 +6,97 @@ Newest entries at the top. Practice borrowed from the
 
 ---
 
+## 2026-08-08 — Second-machine bring-up: what the docs didn't say, and a Makefile so they don't have to
+
+Not a bug hunt — a **documentation failure caught by an unrelated event**. The
+project moved to a new Apple Silicon laptop (macOS 26.6.1, Apple clang 21,
+CMake 4.3.2). The repo and `~/Games/mc2-port` were copied across intact, so this
+should have been a five-minute setup. It wasn't, and the reasons are worth
+recording because they are all doc problems, not code problems.
+
+**What was actually missing.** Only `cmake` and `sdl2` were installed. Every
+other dependency — `sdl2_mixer`, `sdl2_ttf`, `glew`, and the whole Vulkan stack
+— was absent. Diagnosing that by hand meant reading BUILDING.md's prose list and
+checking each formula one at a time.
+
+**Three things BUILDING.md got wrong or left out:**
+
+1. **The validation-layer command assumed the LunarG SDK.** It said
+   `VK_LAYER_PATH=$VULKAN_SDK/share/vulkan/explicit_layer.d`. On a Homebrew-only
+   machine `VULKAN_SDK` is **unset**, so that expands to
+   `/share/vulkan/explicit_layer.d` and the layer silently isn't found. The
+   Homebrew answer is `brew install vulkan-validationlayers`, giving
+   `$(brew --prefix)/share/vulkan/explicit_layer.d`. The formula was never
+   mentioned anywhere in the docs.
+2. **Deploying a build was undocumented outside a single ENGINEERING_LOG line.**
+   The recipe ("game dir needs mc2, libmc2res_64.dylib, shaders/, 8 .fst, *.cfg
+   + testtxm.tga, data/, assets/") was in the 2026-07-16 "M1: first boot on
+   macOS" entry marked *until scripted*, three weeks of log above the reader. BUILDING.md had one `cp`
+   line for `mc2-vk` and nothing about the resource dylib or shaders.
+3. **The `data/missions/` unpacking requirement was in the log only.** The
+   2026-07-17 finding — the mission browser `scandir`s the real filesystem and
+   cannot see into an `.fst`, so a game dir with only FSTs shows an **empty Solo
+   Mission list** — is the single highest-value fact for anyone building a game
+   dir, and BUILDING.md never mentioned it.
+
+**Fix: a top-level `Makefile` plus a BUILDING.md rewrite.** The Makefile drives
+CMake and encodes deps/deploy/run; it adds no capability, it just stops these
+steps from existing only as prose. `make doctor` is the piece that would have
+collapsed the whole session — it prints toolchain versions, every dependency
+with MISSING flagged, which backends are built, and which game-dir components
+are present, and it named this machine's entire problem in one screen.
+
+Notable detail: `make validate` resolves the layer manifest from `$VULKAN_SDK`
+*if set* and falls back to the Homebrew prefix, so it works on either kind of
+setup — which is what the old hardcoded command should have done.
+
+**Verified, not assumed.** `make distclean && make all` — the old machine's
+CMake caches and objects were stale and were thrown away rather than trusted —
+then a clean from-scratch build of both backends, `make install-all`, and a
+20-second GL smoke run (mission loaded, audio playing, exit 0).
+
+The Vulkan validation run reported zero errors, **and that was re-run with
+`VK_LOADER_DEBUG=layer` to prove the layer had actually loaded** before the
+result was believed: `Insert instance layer "VK_LAYER_KHRONOS_validation"`,
+27 lines of gameplay output, zero VUIDs. A silent clean run on a machine where
+the layers had just been installed for the first time is exactly the case where
+"no output" means "no layer" — task 19's zero-warning property is only evidence
+if the layer was in the loop. That check is now in BUILDING.md.
+
+**A trap worth knowing: `.gitignore` silently swallowed the Makefile.** Upstream's
+ignore list carried a bare `Makefile` entry — there to ignore CMake's *generated*
+Makefiles. A hand-written top-level `Makefile` matches that pattern too, so the
+new file never appeared in `git status` and `git add` refused it. Everything
+would have looked fine locally while the PR shipped a doc rewrite describing a
+file it didn't contain. The entry was redundant anyway (`build*/` already covers
+generated Makefiles, since this project builds out-of-source only), so it was
+removed with a comment explaining why not to re-add it. **Generic ignore
+patterns inherited from upstream can block files you later decide to track —
+`git status` showing nothing is not proof that nothing was added.**
+
+The audit that caught it also caught two more: the deploy Makefile hardcoded the
+macOS `.dylib` suffix while BUILDING.md claimed the install path was portable
+(now selected from `uname`, matching the engine's own platform-conditional
+`dlopen` name), and **`CLAUDE.md` still carried the broken `$VULKAN_SDK`
+validation command** a few lines above the section this same change rewrote —
+fixing the copy in one file while leaving the authoritative one intact would
+have been worse than not fixing it at all. `.claude/agents/mc2-review.md` had
+the same stale command and was corrected too.
+
+**Left open as task 20:** building a game dir *from* a retail install or the
+shared-source data set is still manual. jalance's constraints for scripting it:
+`SRCDATA` must be required with no default (don't assume the maintainer's own
+paths exist), and it must accept an archive as well as a directory.
+
+**The general lesson.** Every one of these was known and written down — just in
+the wrong file. The engineering log is a chronological record of *how things
+were discovered*; it is not a place a reader can find *how to do a thing today*.
+When a log entry contains an instruction someone will need again (especially one
+labelled "until scripted"), it also belongs in the task-oriented doc, or it is
+effectively lost.
+
+---
+
 ## 2026-07-31 — Task 4 finding 3 SOLVED: `-DBGR` was inverting every team colour; the flip was a symptom. Not a vk descriptor collision
 
 **Refutes the 2026-07-20 entry "Downed mech flips team-color skin (blue ↔ red)
